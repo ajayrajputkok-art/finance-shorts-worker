@@ -1,0 +1,64 @@
+name: Render US Finance Short
+
+on:
+  workflow_dispatch:
+    inputs:
+      quality:
+        description: "Render quality (LOW or 1080P)"
+        required: true
+        default: "1080P"
+        type: choice
+        options:
+          - LOW
+          - 1080P
+      topic_id:
+        description: "Optional specific topic_id"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  render-finance-short:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Worker Repo
+        uses: actions/checkout@v4
+
+      - name: Checkout Private FinanceShortsCore Repo
+        uses: actions/checkout@v4
+        with:
+          repository: ajayrajputkok-art/FinanceShortsCore
+          token: ${{ secrets.CORE_REPO_TOKEN }}
+          path: core
+
+      - name: Install FFmpeg, Playwright & Python Packages
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python -m pip install --upgrade pip
+          pip install edge-tts numpy pillow playwright
+          playwright install chromium --with-deps
+
+      - name: Render Vertical 1080x1920 3D Animated Short (100% Free Offline)
+        working-directory: core
+        run: |
+          python finance_short_render.py --quality "${{ github.event.inputs.quality }}" --run-number "${{ github.run_number }}"
+
+      - name: Save Used Topic State to FinanceShortsCore
+        working-directory: core
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git remote set-url origin "https://x-access-token:${{ secrets.CORE_REPO_TOKEN }}@github.com/ajayrajputkok-art/FinanceShortsCore.git"
+          git add topics.json
+          git diff --staged --quiet || (git commit -m "Log rendered topic (run #${{ github.run_number }})" && git push origin main)
+
+      - name: Publish Short to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: short-${{ github.run_number }}
+          name: "US Finance Short #${{ github.run_number }}"
+          files: core/output/finance_short_1080p.mp4
