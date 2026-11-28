@@ -1,0 +1,63 @@
+name: Render US Finance Short
+
+on:
+  workflow_dispatch:
+    inputs:
+      quality:
+        description: "Render quality (LOW or 1080P)"
+        required: true
+        default: "1080P"
+        type: choice
+        options:
+          - LOW
+          - 1080P
+      topic_id:
+        description: "Optional specific topic_id (leave blank for automatic new topic)"
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  render-finance-short:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Worker Repo
+        uses: actions/checkout@v4
+
+      - name: Checkout Private FinanceShortsCore Repo
+        uses: actions/checkout@v4
+        with:
+          repository: ajayrajputkok-art/FinanceShortsCore
+          token: ${{ secrets.CORE_REPO_TOKEN }}
+          path: core
+
+      - name: Install Blender 3D, Xvfb & FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender xvfb ffmpeg fonts-dejavu-core
+          python -m pip install --upgrade pip
+          pip install edge-tts numpy
+
+      - name: Render Vertical 1080x1920 3D Studio Short
+        working-directory: core
+        run: |
+          xvfb-run -a python finance_short_render.py --quality "${{ github.event.inputs.quality }}" --topic-id "${{ github.event.inputs.topic_id }}" --run-number "${{ github.run_number }}" --mark-used
+
+      - name: Save Used Topic State to FinanceShortsCore
+        working-directory: core
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git remote set-url origin "https://x-access-token:${{ secrets.CORE_REPO_TOKEN }}@github.com/ajayrajputkok-art/FinanceShortsCore.git"
+          git add topics.json
+          git diff --staged --quiet || (git commit -m "Mark rendered topic as used (run #${{ github.run_number }})" && git push origin main)
+
+      - name: Publish Short to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: short-${{ github.run_number }}
+          name: "US Finance Short #${{ github.run_number }}"
+          files: core/output/finance_short_1080p.mp4
